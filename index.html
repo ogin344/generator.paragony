@@ -472,505 +472,480 @@ odpowiedzialnoscia Odzial w Polsce</div>
     <!-- LOGIKA APLIKACJI + FIREBASE                              -->
     <!-- ======================================================== -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+       <script type="module">
+        const DB_URL = "https://generatorparagony-default-rtdb.europe-west1.firebasedatabase.app";
+        const USERS_URL = `${DB_URL}/users.json`;
+        const LOCAL_USERS_KEY = "receipt_app_users_cache_v1";
+        const SESSION_KEY = "receipt_app_session_v1";
 
-        // Zmienne środowiskowe (Firebase)
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'receipt-host-app';
-        const hasFirebaseConfig = typeof __firebase_config !== 'undefined';
-
-        let db = null;
-        let auth = null;
-        let useFirebase = false;
         let currentUser = null;
         let usersList = [];
+        let pollTimer = null;
 
-        // Domyślne konto admina (hosta)
         const DEFAULT_ADMIN = {
-            id: 'admin1234',
-            login: 'admin1234',
-            password: 'admin1234!',
-            role: 'admin',
+            id: "admin1234",
+            login: "admin1234",
+            password: "admin1234!",
+            role: "admin",
             active: true
         };
 
-        // Domyślne dane paragonu
         const DEFAULT_RECEIPT = {
-            brand: 'NOTINO',
-            company: 'Notino Spolka z ograniczona\nodpowiedzialnoscia Odzial w Polsce',
-            address1: 'ul. Prosta 51, 00-833 Warszawa',
-            domain: 'iperfumy.pl',
-            address2: 'ul. Prosta 51, 00-833 Warszawa',
-            nip: 'NIP 5263473509',
-            datetime: '2024-12-18 14:03',
-            number: '21389',
-            docTitle: 'PARAGON FISKALNY',
+            font: "condensed",
+            brand: "NOTINO",
+            company: "Notino Spolka z ograniczona\nodpowiedzialnoscia Odzial w Polsce",
+            address1: "ul. Prosta 51, 00-833 Warszawa",
+            domain: "iperfumy.pl",
+            address2: "ul. Prosta 51, 00-833 Warszawa",
+            nip: "NIP 5263473509",
+            datetime: "2024-12-18 14:03",
+            number: "21389",
+            docTitle: "PARAGON FISKALNY",
             items: [
-                { name: 'Dior Homme Intense woda perfumowana dla mężczyzn', qty: 1, price: 509.00, tax: 'A' }
+                { name: "Perfumy 100 ml", qty: 1, price: 509.00, vat: "A" }
             ],
-            vatOverride: '116,07',
-            paymentMethod: 'Karta',
-            cashier: 'F47539 #001 KIEROWNIK',
-            cac: 'CAC 150652800',
-            hash: '371GA77BCD648EAFFD2C3892BC1DD54902E9C843',
-            font: 'condensed'
+            vatOverride: "",
+            paymentMethod: "Karta",
+            cashier: "F47539 #001 KIEROWNIK",
+            cac: "CAC 150652800",
+            hash: "371GA77BCD648EAFFD2C3892BC1DD54902E9C843"
         };
 
-        let receiptState = JSON.parse(JSON.stringify(DEFAULT_RECEIPT));
+        let receiptState = structuredClone(DEFAULT_RECEIPT);
 
-        // Helper: Toast
-        function showToast(msg, isError = false) {
-            const toast = document.getElementById('toast');
-            const message = document.getElementById('toast-message');
-            const icon = document.getElementById('toast-icon');
-            message.textContent = msg;
-            icon.className = isError ? 'w-5 h-5 text-red-400' : 'w-5 h-5 text-emerald-400';
-            toast.classList.remove('translate-y-20', 'opacity-0');
-            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2800);
+        const el = (id) => document.getElementById(id);
+
+        function showToast(message, isError = false) {
+            const toast = el("toast");
+            const msg = el("toast-message");
+            const icon = el("toast-icon");
+            if (!toast || !msg) return;
+            msg.textContent = message;
+            if (icon) {
+                icon.className = isError ? "w-5 h-5 text-red-400" : "w-5 h-5 text-emerald-400";
+            }
+            toast.classList.remove("translate-y-20", "opacity-0");
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(() => {
+                toast.classList.add("translate-y-20", "opacity-0");
+            }, 2800);
         }
 
-        // Formatowanie liczb (polski przecinek)
-        function fmt(num) {
-            return Number(num || 0).toFixed(2).replace('.', ',');
+        function setStorageBadge(text, ok = true) {
+            const badge = el("storage-mode-badge");
+            if (!badge) return;
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${ok ? "bg-emerald-500" : "bg-amber-500"}"></span>${text}`;
         }
 
-        function parseNum(str) {
-            return parseFloat(String(str).replace(',', '.')) || 0;
-        }
+        function normalizeUsers(raw) {
+            const map = new Map();
+            map.set(DEFAULT_ADMIN.login.toLowerCase(), { ...DEFAULT_ADMIN });
 
-        // Inicjalizacja bazy danych (Firebase lub tryb lokalny w pamięci)
-        async function initStorage() {
-            const badge = document.getElementById('storage-mode-badge');
-            if (hasFirebaseConfig) {
-                try {
-                    const firebaseConfig = JSON.parse(__firebase_config);
-                    const app = initializeApp(firebaseConfig);
-                    auth = getAuth(app);
-                    db = getFirestore(app);
-
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-
-                    useFirebase = true;
-                    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Połączono z chmurą (Firebase)';
-
-                    const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'users');
-                    onSnapshot(usersCol, (snapshot) => {
-                        const fetched = [];
-                        snapshot.forEach(d => fetched.push({ id: d.id, ...d.data() }));
-                        if (!fetched.some(u => u.login === DEFAULT_ADMIN.login)) {
-                            fetched.unshift({ ...DEFAULT_ADMIN });
-                            setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', DEFAULT_ADMIN.id), DEFAULT_ADMIN).catch(() => {});
-                        }
-                        usersList = fetched;
-                        renderUsersTable();
-                    }, () => {
-                        fallbackToMemory();
+            if (raw && typeof raw === "object") {
+                const entries = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw);
+                for (const u of entries) {
+                    if (!u || !u.login) continue;
+                    const login = String(u.login).trim();
+                    if (!login) continue;
+                    const key = login.toLowerCase();
+                    map.set(key, {
+                        id: String(u.id || key),
+                        login,
+                        password: String(u.password ?? "").trim(),
+                        role: u.role === "admin" ? "admin" : "user",
+                        active: u.active !== false
                     });
-                } catch (e) {
-                    fallbackToMemory();
                 }
-            } else {
-                fallbackToMemory();
             }
+            return Array.from(map.values());
         }
 
-        function fallbackToMemory() {
-            useFirebase = false;
-            const badge = document.getElementById('storage-mode-badge');
-            badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Tryb lokalny (sesja przeglądarki)';
-            if (usersList.length === 0) {
-                usersList = [{ ...DEFAULT_ADMIN }];
+        async function fetchUsersFromCloud() {
+            const res = await fetch(`${USERS_URL}?t=${Date.now()}`, { cache: "no-store" });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const list = normalizeUsers(data);
+
+            // Jeśli baza była pusta, zapisz domyślne konto admina
+            if (!data) {
+                await saveUserToCloud(DEFAULT_ADMIN);
             }
+
+            usersList = list;
+            localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(usersList));
+            setStorageBadge("Firebase Realtime DB (online)", true);
             renderUsersTable();
+            return usersList;
         }
 
-        // Logowanie
-        document.getElementById('login-form').addEventListener('submit', (e) => {
-            e.preventDefault();
-            const loginVal = document.getElementById('login-username').value.trim();
-            const passVal = document.getElementById('login-password').value;
-            const errEl = document.getElementById('login-error');
-
-            // Zawsze pozwól na domyślne konto admin1234 / admin1234!
-            let found = usersList.find(u => u.login === loginVal && u.password === passVal);
-            if (!found && loginVal === DEFAULT_ADMIN.login && passVal === DEFAULT_ADMIN.password) {
-                found = { ...DEFAULT_ADMIN };
-            }
-
-            if (!found) {
-                errEl.textContent = 'Nieprawidłowy login lub hasło.';
-                errEl.classList.remove('hidden');
-                return;
-            }
-            if (found.active === false) {
-                errEl.textContent = 'To konto zostało zablokowane przez administratora.';
-                errEl.classList.remove('hidden');
-                return;
-            }
-
-            errEl.classList.add('hidden');
-            currentUser = found;
-            enterApp();
-        });
-
-        function enterApp() {
-            document.getElementById('login-screen').classList.add('hidden');
-            document.getElementById('app-shell').classList.remove('hidden');
-            document.getElementById('current-user-name').textContent = currentUser.login;
-            document.getElementById('current-user-role').textContent = currentUser.role === 'admin' ? 'Host / Admin' : 'Użytkownik';
-
-            const adminBtn = document.getElementById('open-admin-btn');
-            if (currentUser.role === 'admin') {
-                adminBtn.classList.remove('hidden');
-            } else {
-                adminBtn.classList.add('hidden');
-            }
-            showToast(`Zalogowano jako ${currentUser.login}`);
+        async function saveUserToCloud(user) {
+            const safeId = encodeURIComponent(String(user.login).trim().toLowerCase());
+            const url = `${DB_URL}/users/${safeId}.json`;
+            const res = await fetch(url, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    id: user.login.trim().toLowerCase(),
+                    login: user.login.trim(),
+                    password: String(user.password).trim(),
+                    role: user.role === "admin" ? "admin" : "user",
+                    active: user.active !== false
+                })
+            });
+            if (!res.ok) throw new Error(`Błąd zapisu: HTTP ${res.status}`);
         }
 
-        document.getElementById('logout-btn').addEventListener('click', () => {
-            currentUser = null;
-            document.getElementById('app-shell').classList.add('hidden');
-            document.getElementById('admin-modal').classList.add('hidden');
-            document.getElementById('login-screen').classList.remove('hidden');
-            document.getElementById('login-password').value = '';
-        });
-
-        // Panel Admina (Użytkownicy)
-        document.getElementById('open-admin-btn').addEventListener('click', () => {
-            renderUsersTable();
-            document.getElementById('admin-modal').classList.remove('hidden');
-        });
-        document.getElementById('close-admin-btn').addEventListener('click', () => {
-            document.getElementById('admin-modal').classList.add('hidden');
-        });
-
-        document.getElementById('add-user-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const login = document.getElementById('new-user-login').value.trim();
-            const password = document.getElementById('new-user-password').value.trim();
-            const role = document.getElementById('new-user-role').value;
-
-            if (!login || !password) return;
-            if (usersList.some(u => u.login === login)) {
-                showToast('Użytkownik o takim loginie już istnieje.', true);
-                return;
-            }
-
-            const newUser = {
-                id: login.replace(/[^a-zA-Z0-9_-]/g, '_') + '_' + Date.now(),
-                login,
-                password,
-                role,
-                active: true
-            };
-
-            if (useFirebase && db) {
-                try {
-                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', newUser.id), newUser);
-                } catch (err) {
-                    usersList.push(newUser);
-                }
-            } else {
-                usersList.push(newUser);
-            }
-
-            e.target.reset();
-            renderUsersTable();
-            showToast(`Dodano użytkownika ${login}`);
-        });
+        async function deleteUserFromCloud(login) {
+            const safeId = encodeURIComponent(String(login).trim().toLowerCase());
+            const res = await fetch(`${DB_URL}/users/${safeId}.json`, { method: "DELETE" });
+            if (!res.ok) throw new Error(`Błąd usuwania: HTTP ${res.status}`);
+        }
 
         function renderUsersTable() {
-            const tbody = document.getElementById('users-table-body');
+            const tbody = el("users-table-body");
             if (!tbody) return;
-            tbody.innerHTML = '';
-
-            usersList.forEach(u => {
-                const tr = document.createElement('tr');
-                tr.className = 'hover:bg-slate-50';
-                const isDefaultAdmin = u.login === DEFAULT_ADMIN.login;
-
-                tr.innerHTML = `
-                    <td class="px-4 py-3 font-medium text-slate-900">${u.login}</td>
-                    <td class="px-4 py-3 font-mono text-xs text-slate-600">${u.password}</td>
-                    <td class="px-4 py-3">
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'}">
-                            ${u.role === 'admin' ? 'Admin' : 'Użytkownik'}
-                        </span>
-                    </td>
-                    <td class="px-4 py-3">
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${u.active !== false ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
-                            ${u.active !== false ? 'Aktywny' : 'Zablokowany'}
-                        </span>
-                    </td>
-                    <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                        ${!isDefaultAdmin ? `
-                            <button data-toggle="${u.id}" class="text-xs font-medium px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 transition">
-                                ${u.active !== false ? 'Zablokuj' : 'Odblokuj'}
+            tbody.innerHTML = usersList.map((u) => {
+                const isDefaultAdmin = u.login.toLowerCase() === DEFAULT_ADMIN.login.toLowerCase();
+                return `
+                    <tr>
+                        <td class="px-4 py-3 font-medium text-slate-900">${u.login}</td>
+                        <td class="px-4 py-3 font-mono text-xs text-slate-600">${u.password}</td>
+                        <td class="px-4 py-3 text-xs">${u.role === "admin" ? "Admin" : "Użytkownik"}</td>
+                        <td class="px-4 py-3 text-xs">
+                            <span class="px-2 py-0.5 rounded-full ${u.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}">
+                                ${u.active ? "Aktywne" : "Zablokowane"}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-right space-x-2">
+                            <button type="button" data-toggle="${u.login}" class="text-xs font-semibold text-indigo-600 hover:underline">
+                                ${u.active ? "Zablokuj" : "Odblokuj"}
                             </button>
-                            <button data-delete="${u.id}" class="text-xs font-medium px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition">
-                                Usuń
-                            </button>
-                        ` : '<span class="text-xs text-slate-400">Host główny</span>'}
-                    </td>
+                            ${!isDefaultAdmin ? `<button type="button" data-delete="${u.login}" class="text-xs font-semibold text-red-600 hover:underline">Usuń</button>` : ""}
+                        </td>
+                    </tr>
                 `;
-                tbody.appendChild(tr);
-            });
-
-            tbody.querySelectorAll('[data-toggle]').forEach(btn => {
-                btn.addEventListener('click', async () => {
-                    const id = btn.getAttribute('data-toggle');
-                    const user = usersList.find(x => x.id === id);
-                    if (!user) return;
-                    const newStatus = user.active === false;
-                    if (useFirebase && db) {
-                        try {
-                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', id), { active: newStatus });
-                        } catch { user.active = newStatus; }
-                    } else {
-                        user.active = newStatus;
-                    }
-                    renderUsersTable();
-                    showToast(newStatus ? 'Konto odblokowane' : 'Konto zablokowane');
-                });
-            });
-
-            tbody.querySelectorAll('[data-delete]').forEach(btn => {
-                btn.addEventListener('click', async () => {
-                    const id = btn.getAttribute('data-delete');
-                    if (useFirebase && db) {
-                        try {
-                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', id));
-                        } catch {
-                            usersList = usersList.filter(x => x.id !== id);
-                        }
-                    } else {
-                        usersList = usersList.filter(x => x.id !== id);
-                    }
-                    renderUsersTable();
-                    showToast('Użytkownik usunięty');
-                });
-            });
+            }).join("");
         }
 
-        // Mobilne zakładki
-        const mobileEditBtn = document.getElementById('mobile-tab-edit');
-        const mobilePrevBtn = document.getElementById('mobile-tab-preview');
-        const editorPanel = document.getElementById('editor-panel');
-        const previewPanel = document.getElementById('preview-panel');
-
-        mobileEditBtn.addEventListener('click', () => {
-            editorPanel.classList.remove('hidden');
-            previewPanel.classList.add('hidden');
-            previewPanel.classList.remove('flex');
-            mobileEditBtn.classList.add('bg-slate-900', 'text-white');
-            mobileEditBtn.classList.remove('text-slate-600');
-            mobilePrevBtn.classList.remove('bg-slate-900', 'text-white');
-            mobilePrevBtn.classList.add('text-slate-600');
-        });
-        mobilePrevBtn.addEventListener('click', () => {
-            editorPanel.classList.add('hidden');
-            previewPanel.classList.remove('hidden');
-            previewPanel.classList.add('flex');
-            mobilePrevBtn.classList.add('bg-slate-900', 'text-white');
-            mobilePrevBtn.classList.remove('text-slate-600');
-            mobileEditBtn.classList.remove('bg-slate-900', 'text-white');
-            mobileEditBtn.classList.add('text-slate-600');
-        });
-
-        // Bindowanie pól formularza paragonu
-        function populateEditor() {
-            document.getElementById('inp-brand').value = receiptState.brand;
-            document.getElementById('inp-company').value = receiptState.company;
-            document.getElementById('inp-address1').value = receiptState.address1;
-            document.getElementById('inp-domain').value = receiptState.domain;
-            document.getElementById('inp-address2').value = receiptState.address2;
-            document.getElementById('inp-nip').value = receiptState.nip;
-            document.getElementById('inp-datetime').value = receiptState.datetime;
-            document.getElementById('inp-number').value = receiptState.number;
-            document.getElementById('inp-doc-title').value = receiptState.docTitle;
-            document.getElementById('inp-vat-override').value = receiptState.vatOverride;
-            document.getElementById('inp-payment-method').value = receiptState.paymentMethod;
-            document.getElementById('inp-cashier').value = receiptState.cashier;
-            document.getElementById('inp-cac').value = receiptState.cac;
-            document.getElementById('inp-hash').value = receiptState.hash;
-            document.getElementById('font-selector').value = receiptState.font;
-            renderItemsEditor();
+        function applySessionUI(user) {
+            currentUser = user;
+            if (!user) {
+                el("app-shell")?.classList.add("hidden");
+                el("login-screen")?.classList.remove("hidden");
+                return;
+            }
+            localStorage.setItem(SESSION_KEY, JSON.stringify({ login: user.login }));
+            el("login-screen")?.classList.add("hidden");
+            el("app-shell")?.classList.remove("hidden");
+            el("current-user-name").textContent = user.login;
+            el("current-user-role").textContent = user.role === "admin" ? "Host / Admin" : "Użytkownik";
+            el("open-admin-btn")?.classList.toggle("hidden", user.role !== "admin");
             renderReceipt();
         }
 
-        const fieldMap = [
-            ['inp-brand', 'brand'], ['inp-company', 'company'], ['inp-address1', 'address1'],
-            ['inp-domain', 'domain'], ['inp-address2', 'address2'], ['inp-nip', 'nip'],
-            ['inp-datetime', 'datetime'], ['inp-number', 'number'], ['inp-doc-title', 'docTitle'],
-            ['inp-vat-override', 'vatOverride'], ['inp-payment-method', 'paymentMethod'],
-            ['inp-cashier', 'cashier'], ['inp-cac', 'cac'], ['inp-hash', 'hash']
-        ];
-        fieldMap.forEach(([id, key]) => {
-            document.getElementById(id).addEventListener('input', (e) => {
-                receiptState[key] = e.target.value;
-                renderReceipt();
-            });
-        });
-
-        document.getElementById('font-selector').addEventListener('change', (e) => {
-            receiptState.font = e.target.value;
-            renderReceipt();
-        });
-
-        document.getElementById('btn-random-hash').addEventListener('click', () => {
-            const chars = '0123456789ABCDEF';
-            let hash = '';
-            for (let i = 0; i < 40; i++) hash += chars[Math.floor(Math.random() * chars.length)];
-            receiptState.hash = hash;
-            document.getElementById('inp-hash').value = hash;
-            renderReceipt();
-        });
-
-        document.getElementById('btn-add-item').addEventListener('click', () => {
-            receiptState.items.push({ name: 'Nowy produkt', qty: 1, price: 99.00, tax: 'A' });
-            renderItemsEditor();
-            renderReceipt();
-        });
-
-        function renderItemsEditor() {
-            const container = document.getElementById('items-editor-list');
-            container.innerHTML = '';
-            receiptState.items.forEach((item, idx) => {
-                const div = document.createElement('div');
-                div.className = 'p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2';
-                div.innerHTML = `
-                    <div class="flex gap-2">
-                        <input type="text" value="${item.name.replace(/"/g, '&quot;')}" data-item-name="${idx}" placeholder="Nazwa produktu"
-                            class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900">
-                        <button type="button" data-item-del="${idx}" class="px-2.5 py-1.5 rounded-lg text-red-600 hover:bg-red-50 text-xs font-semibold">Usuń</button>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <input type="number" step="1" min="1" value="${item.qty}" data-item-qty="${idx}" placeholder="Ilość"
-                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900">
-                        <input type="number" step="0.01" min="0" value="${item.price}" data-item-price="${idx}" placeholder="Cena"
-                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900">
-                        <input type="text" maxlength="1" value="${item.tax}" data-item-tax="${idx}" placeholder="Stawka (A)"
-                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900 uppercase">
-                    </div>
-                `;
-                container.appendChild(div);
-            });
-
-            container.querySelectorAll('[data-item-name]').forEach(el => {
-                el.addEventListener('input', e => { receiptState.items[el.dataset.itemName].name = e.target.value; renderReceipt(); });
-            });
-            container.querySelectorAll('[data-item-qty]').forEach(el => {
-                el.addEventListener('input', e => { receiptState.items[el.dataset.itemQty].qty = parseFloat(e.target.value) || 0; renderReceipt(); });
-            });
-            container.querySelectorAll('[data-item-price]').forEach(el => {
-                el.addEventListener('input', e => { receiptState.items[el.dataset.itemPrice].price = parseFloat(e.target.value) || 0; renderReceipt(); });
-            });
-            container.querySelectorAll('[data-item-tax]').forEach(el => {
-                el.addEventListener('input', e => { receiptState.items[el.dataset.itemTax].tax = e.target.value.toUpperCase(); renderReceipt(); });
-            });
-            container.querySelectorAll('[data-item-del]').forEach(el => {
-                el.addEventListener('click', () => {
-                    receiptState.items.splice(Number(el.dataset.itemDel), 1);
-                    renderItemsEditor();
-                    renderReceipt();
-                });
-            });
+        function formatPLN(val) {
+            return Number(val || 0).toFixed(2).replace(".", ",");
         }
 
         function renderReceipt() {
-            const capture = document.getElementById('receipt-capture');
-            capture.classList.remove('font-receipt-condensed', 'font-receipt-mono', 'font-receipt-arial');
-            capture.classList.add(
-                receiptState.font === 'mono' ? 'font-receipt-mono' :
-                receiptState.font === 'arial' ? 'font-receipt-arial' : 'font-receipt-condensed'
-            );
+            const capture = el("receipt-capture");
+            if (capture) {
+                capture.classList.remove("font-receipt-condensed", "font-receipt-mono", "font-receipt-arial");
+                capture.classList.add(`font-receipt-${receiptState.font || "condensed"}`);
+            }
 
-            document.getElementById('prev-brand').textContent = receiptState.brand;
-            document.getElementById('prev-company').textContent = receiptState.company;
-            document.getElementById('prev-address1').textContent = receiptState.address1;
-            document.getElementById('prev-domain').textContent = receiptState.domain;
-            document.getElementById('prev-address2').textContent = receiptState.address2;
-            document.getElementById('prev-nip').textContent = receiptState.nip;
-            document.getElementById('prev-datetime').textContent = receiptState.datetime;
-            document.getElementById('prev-datetime-footer').textContent = receiptState.datetime;
-            document.getElementById('prev-number').textContent = receiptState.number;
-            document.getElementById('prev-doc-title').textContent = receiptState.docTitle;
-            document.getElementById('prev-cashier').textContent = receiptState.cashier;
-            document.getElementById('prev-cac').textContent = receiptState.cac;
-            document.getElementById('prev-hash').textContent = receiptState.hash;
-            document.getElementById('prev-payment-method').textContent = receiptState.paymentMethod;
+            el("prev-brand").textContent = receiptState.brand;
+            el("prev-company").textContent = receiptState.company;
+            el("prev-address1").textContent = receiptState.address1;
+            el("prev-domain").textContent = receiptState.domain;
+            el("prev-address2").textContent = receiptState.address2;
+            el("prev-nip").textContent = receiptState.nip;
+            el("prev-datetime").textContent = receiptState.datetime;
+            el("prev-datetime-footer").textContent = receiptState.datetime;
+            el("prev-number").textContent = receiptState.number;
+            el("prev-doc-title").textContent = receiptState.docTitle;
+            el("prev-cashier").textContent = receiptState.cashier;
+            el("prev-hash").textContent = receiptState.hash;
+            el("prev-cac").textContent = receiptState.cac;
+            el("prev-payment-method").textContent = receiptState.paymentMethod;
 
-            const itemsContainer = document.getElementById('prev-items');
-            itemsContainer.innerHTML = '';
+            const itemsContainer = el("prev-items");
             let total = 0;
+            if (itemsContainer) {
+                itemsContainer.innerHTML = receiptState.items.map((item) => {
+                    const lineTotal = (Number(item.qty) || 0) * (Number(item.price) || 0);
+                    total += lineTotal;
+                    return `
+                        <div>
+                            <div class="font-medium">${item.name}</div>
+                            <div class="flex justify-between text-[13.5px]">
+                                <span>${item.qty} x ${formatPLN(item.price)}</span>
+                                <span>${formatPLN(lineTotal)} ${item.vat || "A"}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+            }
 
-            receiptState.items.forEach(item => {
-                const lineTotal = (item.qty || 0) * (item.price || 0);
-                total += lineTotal;
-                const row = document.createElement('div');
-                row.innerHTML = `
-                    <div class="leading-tight">${item.name}</div>
-                    <div class="text-right">${item.qty} x${fmt(item.price)} ${fmt(lineTotal)}${item.tax || 'A'}</div>
-                `;
-                itemsContainer.appendChild(row);
-            });
+            const autoVat = total * 0.23 / 1.23;
+            const overrideNum = parseFloat(String(receiptState.vatOverride || "").replace(",", "."));
+            const vatVal = !Number.isNaN(overrideNum) && receiptState.vatOverride !== "" ? overrideNum : autoVat;
+            const taxBase = Math.max(0, total - vatVal);
 
-            const autoVat = (total * 23) / 123;
-            const vatText = receiptState.vatOverride.trim() !== '' ? fmt(parseNum(receiptState.vatOverride)) : fmt(autoVat);
-
-            document.getElementById('prev-tax-base').textContent = fmt(total);
-            document.getElementById('prev-ptu-val').textContent = vatText;
-            document.getElementById('prev-ptu-sum').textContent = vatText;
-            document.getElementById('prev-total').textContent = fmt(total);
-            document.getElementById('prev-payment-amount').textContent = fmt(total);
+            el("prev-tax-base").textContent = formatPLN(taxBase);
+            el("prev-ptu-val").textContent = formatPLN(vatVal);
+            el("prev-ptu-sum").textContent = formatPLN(vatVal);
+            el("prev-total").textContent = formatPLN(total);
+            el("prev-payment-amount").textContent = formatPLN(total);
         }
 
-        // Eksport PNG
-        document.getElementById('btn-download-png').addEventListener('click', async () => {
-            const target = document.getElementById('receipt-capture');
-            const wasHidden = previewPanel.classList.contains('hidden');
-            if (wasHidden) {
-                previewPanel.classList.remove('hidden');
-                previewPanel.classList.add('flex');
-            }
-            try {
-                const canvas = await html2canvas(target, { scale: 2, backgroundColor: '#ffffff' });
-                const link = document.createElement('a');
-                link.download = `paragon-${receiptState.number || 'termiczny'}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                showToast('Zapisano paragon jako PNG');
-            } catch (e) {
-                showToast('Nie udało się wygenerować obrazu PNG.', true);
-            } finally {
-                if (wasHidden) {
-                    previewPanel.classList.add('hidden');
-                    previewPanel.classList.remove('flex');
+        function syncInputsFromState() {
+            el("font-selector").value = receiptState.font;
+            el("inp-brand").value = receiptState.brand;
+            el("inp-company").value = receiptState.company;
+            el("inp-address1").value = receiptState.address1;
+            el("inp-domain").value = receiptState.domain;
+            el("inp-address2").value = receiptState.address2;
+            el("inp-nip").value = receiptState.nip;
+            el("inp-datetime").value = receiptState.datetime;
+            el("inp-number").value = receiptState.number;
+            el("inp-doc-title").value = receiptState.docTitle;
+            el("inp-vat-override").value = receiptState.vatOverride;
+            el("inp-payment-method").value = receiptState.paymentMethod;
+            el("inp-cashier").value = receiptState.cashier;
+            el("inp-cac").value = receiptState.cac;
+            el("inp-hash").value = receiptState.hash;
+            renderItemsEditor();
+            renderReceipt();
+        }
+
+        function renderItemsEditor() {
+            const list = el("items-editor-list");
+            if (!list) return;
+            list.innerHTML = receiptState.items.map((item, idx) => `
+                <div class="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                    <input type="text" data-item-name="${idx}" value="${item.name}" placeholder="Nazwa" class="col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                    <input type="number" step="1" min="1" data-item-qty="${idx}" value="${item.qty}" class="col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                    <input type="number" step="0.01" min="0" data-item-price="${idx}" value="${item.price}" class="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                    <button type="button" data-item-del="${idx}" class="col-span-2 text-xs font-semibold text-red-600 hover:bg-red-50 py-1.5 rounded-lg">Usuń</button>
+                </div>
+            `).join("");
+        }
+
+        function bindEvents() {
+            // Logowanie — zawsze świeży odczyt z bazy przed sprawdzeniem
+            el("login-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const login = el("login-username").value.trim();
+                const password = el("login-password").value.trim();
+                const errBox = el("login-error");
+                const btn = el("login-submit-btn");
+
+                btn.disabled = true;
+                errBox?.classList.add("hidden");
+
+                try {
+                    await fetchUsersFromCloud();
+                } catch {
+                    setStorageBadge("Tryb offline (cache)", false);
                 }
+
+                const found = usersList.find(
+                    (u) => u.login.toLowerCase() === login.toLowerCase() && u.password === password
+                );
+
+                btn.disabled = false;
+
+                if (!found) {
+                    errBox.textContent = "Nieprawidłowy login lub hasło.";
+                    errBox.classList.remove("hidden");
+                    return;
+                }
+                if (found.active === false) {
+                    errBox.textContent = "To konto zostało zablokowane.";
+                    errBox.classList.remove("hidden");
+                    return;
+                }
+
+                applySessionUI(found);
+                showToast(`Zalogowano jako ${found.login}`);
+            });
+
+            el("logout-btn")?.addEventListener("click", () => {
+                localStorage.removeItem(SESSION_KEY);
+                applySessionUI(null);
+            });
+
+            el("open-admin-btn")?.addEventListener("click", async () => {
+                el("admin-modal")?.classList.remove("hidden");
+                try {
+                    await fetchUsersFromCloud();
+                } catch {
+                    showToast("Nie udało się odświeżyć listy z bazy", true);
+                }
+            });
+
+            el("close-admin-btn")?.addEventListener("click", () => {
+                el("admin-modal")?.classList.add("hidden");
+            });
+
+            el("add-user-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const login = el("new-user-login").value.trim();
+                const password = el("new-user-password").value.trim();
+                const role = el("new-user-role").value;
+                if (!login || !password) return;
+
+                try {
+                    await saveUserToCloud({ login, password, role, active: true });
+                    await fetchUsersFromCloud();
+                    e.target.reset();
+                    showToast("Dodano konto w bazie online");
+                } catch (err) {
+                    showToast(err.message || "Błąd zapisu do Firebase", true);
+                }
+            });
+
+            el("users-table-body")?.addEventListener("click", async (e) => {
+                const toggleLogin = e.target.getAttribute("data-toggle");
+                const delLogin = e.target.getAttribute("data-delete");
+
+                try {
+                    if (toggleLogin) {
+                        const target = usersList.find((u) => u.login === toggleLogin);
+                        if (!target) return;
+                        await saveUserToCloud({ ...target, active: !target.active });
+                        await fetchUsersFromCloud();
+                        showToast("Zaktualizowano status konta");
+                    } else if (delLogin) {
+                        await deleteUserFromCloud(delLogin);
+                        await fetchUsersFromCloud();
+                        showToast("Usunięto konto");
+                    }
+                } catch (err) {
+                    showToast(err.message || "Błąd operacji w bazie", true);
+                }
+            });
+
+            // Pola edycji paragonu
+            const fieldMap = [
+                ["font-selector", "font"],
+                ["inp-brand", "brand"],
+                ["inp-company", "company"],
+                ["inp-address1", "address1"],
+                ["inp-domain", "domain"],
+                ["inp-address2", "address2"],
+                ["inp-nip", "nip"],
+                ["inp-datetime", "datetime"],
+                ["inp-number", "number"],
+                ["inp-doc-title", "docTitle"],
+                ["inp-vat-override", "vatOverride"],
+                ["inp-payment-method", "paymentMethod"],
+                ["inp-cashier", "cashier"],
+                ["inp-cac", "cac"],
+                ["inp-hash", "hash"]
+            ];
+
+            for (const [id, key] of fieldMap) {
+                el(id)?.addEventListener("input", (e) => {
+                    receiptState[key] = e.target.value;
+                    renderReceipt();
+                });
             }
-        });
 
-        // Drukuj / PDF
-        document.getElementById('btn-print-pdf').addEventListener('click', () => {
-            window.print();
-        });
+            el("btn-add-item")?.addEventListener("click", () => {
+                receiptState.items.push({ name: "Nowa pozycja", qty: 1, price: 10.00, vat: "A" });
+                renderItemsEditor();
+                renderReceipt();
+            });
 
-        // Przywróć domyślne
-        document.getElementById('btn-reset-defaults').addEventListener('click', () => {
-            receiptState = JSON.parse(JSON.stringify(DEFAULT_RECEIPT));
-            populateEditor();
-            showToast('Przywrócono domyślny szablon');
-        });
+            el("items-editor-list")?.addEventListener("input", (e) => {
+                const nameIdx = e.target.getAttribute("data-item-name");
+                const qtyIdx = e.target.getAttribute("data-item-qty");
+                const priceIdx = e.target.getAttribute("data-item-price");
+                if (nameIdx !== null) receiptState.items[nameIdx].name = e.target.value;
+                if (qtyIdx !== null) receiptState.items[qtyIdx].qty = parseFloat(e.target.value) || 0;
+                if (priceIdx !== null) receiptState.items[priceIdx].price = parseFloat(e.target.value) || 0;
+                renderReceipt();
+            });
 
-        // Start
-        populateEditor();
-        initStorage();
+            el("items-editor-list")?.addEventListener("click", (e) => {
+                const delIdx = e.target.getAttribute("data-item-del");
+                if (delIdx !== null) {
+                    receiptState.items.splice(Number(delIdx), 1);
+                    renderItemsEditor();
+                    renderReceipt();
+                }
+            });
+
+            el("btn-random-hash")?.addEventListener("click", () => {
+                const chars = "0123456789ABCDEF";
+                let h = "";
+                for (let i = 0; i < 40; i++) h += chars[Math.floor(Math.random() * chars.length)];
+                receiptState.hash = h;
+                el("inp-hash").value = h;
+                renderReceipt();
+            });
+
+            el("btn-reset-defaults")?.addEventListener("click", () => {
+                receiptState = structuredClone(DEFAULT_RECEIPT);
+                syncInputsFromState();
+                showToast("Przywrócono domyślny paragon");
+            });
+
+            el("btn-print-pdf")?.addEventListener("click", () => window.print());
+
+            el("btn-download-png")?.addEventListener("click", async () => {
+                const node = el("receipt-capture");
+                if (!node || typeof html2canvas === "undefined") return;
+                const canvas = await html2canvas(node, { scale: 2, backgroundColor: "#ffffff" });
+                const link = document.createElement("a");
+                link.download = `paragon-${receiptState.number || "export"}.png`;
+                link.href = canvas.toDataURL("image/png");
+                link.click();
+                showToast("Pobrano PNG");
+            });
+
+            // Zakładki mobilne
+            el("mobile-tab-edit")?.addEventListener("click", () => {
+                el("editor-panel")?.classList.remove("hidden");
+                el("preview-panel")?.classList.add("hidden");
+                el("preview-panel")?.classList.remove("flex");
+            });
+            el("mobile-tab-preview")?.addEventListener("click", () => {
+                el("editor-panel")?.classList.add("hidden");
+                el("preview-panel")?.classList.remove("hidden");
+                el("preview-panel")?.classList.add("flex");
+            });
+        }
+
+        async function init() {
+            syncInputsFromState();
+            bindEvents();
+
+            const cached = localStorage.getItem(LOCAL_USERS_KEY);
+            usersList = normalizeUsers(cached ? JSON.parse(cached) : null);
+
+            try {
+                await fetchUsersFromCloud();
+            } catch {
+                setStorageBadge("Tryb offline (cache)", false);
+            }
+
+            const savedSession = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+            if (savedSession?.login) {
+                const activeUser = usersList.find(
+                    (u) => u.login.toLowerCase() === String(savedSession.login).toLowerCase() && u.active !== false
+                );
+                if (activeUser) applySessionUI(activeUser);
+            }
+
+            pollTimer = setInterval(() => {
+                fetchUsersFromCloud().catch(() => {});
+            }, 8000);
+        }
+
+        init();
     </script>
 </body>
 </html>
