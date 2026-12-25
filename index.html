@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Paragonów - Szablon Termiczny</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonty Google: Inter (UI), Barlow / Barlow Condensed (Paragon jak na zdjęciu), Roboto Condensed, JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
+    <!-- html2canvas do eksportu PNG -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Profile czcionek dla paragonu */
+        .font-receipt-condensed {
+            font-family: 'Barlow Condensed', 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
+            letter-spacing: 0.01em;
+        }
+        .font-receipt-mono {
+            font-family: 'JetBrains Mono', monospace;
+            letter-spacing: -0.03em;
+        }
+        .font-receipt-arial {
+            font-family: Arial, Helvetica, sans-serif;
+            letter-spacing: -0.01em;
+        }
+
+        /* Realistyczny wygląd papieru paragonu na ekranie */
+        .receipt-surface {
+            background-color: #ffffff;
+            color: #000000;
+            width: 380px;
+            max-width: 100%;
+            box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.15), 0 0 1px rgba(0, 0, 0, 0.1);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .receipt-dashed-line {
+            border: 0;
+            border-top: 2px dashed #000000;
+            margin: 10px 0;
+        }
+
+        /* Styl do czystego wydruku / PDF */
+        @media print {
+            @page {
+                margin: 0;
+                size: auto;
+            }
+            body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-area {
+                display: block !important;
+                width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .receipt-surface {
+                box-shadow: none !important;
+                width: 80mm !important;
+                max-width: 100% !important;
+                margin: 0 auto !important;
+                padding: 4mm 3mm !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans antialiased">
+
+    <!-- Toast (zamiast alert()) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 no-print pointer-events-none">
+        <svg id="toast-icon" class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+        </svg>
+        <span id="toast-message" class="text-sm font-medium">Gotowe!</span>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- EKRAN LOGOWANIA                                          -->
+    <!-- ======================================================== -->
+    <div id="login-screen" class="fixed inset-0 z-40 bg-slate-100 flex items-center justify-center p-4 no-print">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+            <div class="bg-slate-900 px-8 py-7 text-center text-white">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mb-4">
+                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+                <h1 class="text-xl font-bold tracking-tight">Generator Paragonów</h1>
+                <p class="text-slate-300 text-xs mt-1">Zaloguj się, aby uzyskać dostęp do aplikacji</p>
+            </div>
+
+            <form id="login-form" class="p-8 space-y-5">
+                <div id="login-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-xl">
+                    Nieprawidłowy login lub hasło.
+                </div>
+
+                <div>
+                    <label for="login-username" class="block text-sm font-medium text-slate-700 mb-1.5">Login</label>
+                    <input type="text" id="login-username" required autocomplete="username" placeholder="np. admin1234"
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition text-sm">
+                </div>
+
+                <div>
+                    <label for="login-password" class="block text-sm font-medium text-slate-700 mb-1.5">Hasło</label>
+                    <input type="password" id="login-password" required autocomplete="current-password" placeholder="••••••••"
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-900 focus:border-slate-900 outline-none transition text-sm">
+                </div>
+
+                <button type="submit" id="login-submit-btn"
+                    class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
+                    <span>Zaloguj się</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                    </svg>
+                </button>
+
+                <div class="text-center pt-2">
+                    <span id="storage-mode-badge" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        Łączenie z bazą...
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- GŁÓWNA APLIKACJA (WIDOCZNA PO ZALOGOWANIU)               -->
+    <!-- ======================================================== -->
+    <div id="app-shell" class="hidden min-h-screen flex flex-col">
+        <!-- Górny pasek nawigacyjny -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">Generator Paragonów</h1>
+                        <p class="text-[11px] text-slate-500 hidden sm:block">Szablon termiczny</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Przycisk Panelu Hosta (tylko admin) -->
+                    <button id="open-admin-btn" class="hidden inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-2 rounded-xl transition shadow-sm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                        </svg>
+                        <span class="hidden sm:inline">Panel Hosta (Użytkownicy)</span>
+                        <span class="sm:hidden">Użytkownicy</span>
+                    </button>
+
+                    <!-- Info o zalogowanym użytkowniku -->
+                    <div class="flex items-center gap-2 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
+                        <div class="text-right leading-tight">
+                            <div id="current-user-name" class="text-xs font-bold text-slate-900">admin1234</div>
+                            <div id="current-user-role" class="text-[10px] font-medium text-indigo-600">Host / Admin</div>
+                        </div>
+                    </div>
+
+                    <button id="logout-btn" class="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-200 hover:border-red-200 text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                        </svg>
+                        <span class="hidden sm:inline">Wyloguj się</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Główny obszar roboczy -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <!-- Mobilny przełącznik zakładek -->
+            <div class="flex lg:hidden bg-white p-1 rounded-2xl border border-slate-200 mb-5 no-print">
+                <button id="mobile-tab-edit" class="flex-1 py-2.5 text-sm font-semibold rounded-xl bg-slate-900 text-white transition">
+                    Edycja danych
+                </button>
+                <button id="mobile-tab-preview" class="flex-1 py-2.5 text-sm font-semibold rounded-xl text-slate-600 hover:text-slate-900 transition">
+                    Podgląd paragonu
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- LEWA KOLUMNA: PANEL EDYCJI -->
+                <div id="editor-panel" class="lg:col-span-7 space-y-5 no-print">
+                    <!-- Karta: Eksport i Czcionka -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                            <div>
+                                <h2 class="text-sm font-bold text-slate-900">Wygląd i eksport</h2>
+                                <p class="text-xs text-slate-500">Wybierz krój czcionki lub zapisz gotowy paragon</p>
+                            </div>
+                            <select id="font-selector" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-medium bg-white focus:ring-2 focus:ring-slate-900 outline-none">
+                                <option value="condensed">Skondensowana bezszeryfowa (Barlow/Roboto)</option>
+                                <option value="mono">Monospace (JetBrains Mono)</option>
+                                <option value="arial">Arial / Helvetica</option>
+                            </select>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2.5">
+                            <button id="btn-download-png" class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition shadow-sm">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                </svg>
+                                Pobierz jako PNG
+                            </button>
+                            <button id="btn-print-pdf" class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 text-sm font-semibold py-2.5 px-4 rounded-xl transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                                </svg>
+                                Drukuj / Zapisz PDF
+                            </button>
+                            <button id="btn-reset-defaults" class="inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium py-2.5 px-4 rounded-xl transition">
+                                Przywróć domyślne
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Karta: Nagłówek i dane sprzedawcy -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                        <h2 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">Nagłówek i dane firmy</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Nazwa główna (nagłówek)</label>
+                                <input type="text" id="inp-brand" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Pełna nazwa firmy</label>
+                                <textarea id="inp-company" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Adres firmy</label>
+                                <input type="text" id="inp-address1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Wyróżniona domena / sklep</label>
+                                <input type="text" id="inp-domain" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Adres sklepu / oddziału</label>
+                                <input type="text" id="inp-address2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">NIP</label>
+                                <input type="text" id="inp-nip" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Data i godzina</label>
+                                <input type="text" id="inp-datetime" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Numer paragonu</label>
+                                <input type="text" id="inp-number" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Tytuł dokumentu</label>
+                                <input type="text" id="inp-doc-title" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Karta: Pozycje na paragonie -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <h2 class="text-sm font-bold text-slate-900">Pozycje na paragonie</h2>
+                            <button id="btn-add-item" class="inline-flex items-center gap-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                                + Dodaj pozycję
+                            </button>
+                        </div>
+                        <div id="items-editor-list" class="space-y-3"></div>
+                    </div>
+
+                    <!-- Karta: Podatek PTU, Stopka i Płatność -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                        <h2 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">PTU, stopka i płatność</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Ręczne nadpisanie kwoty VAT (opcjonalne)</label>
+                                <input type="text" id="inp-vat-override" placeholder="np. 116,07" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                                <p class="text-[10px] text-slate-400 mt-1">Zostaw puste, aby liczyć automatycznie (23%).</p>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Metoda płatności</label>
+                                <input type="text" id="inp-payment-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Numer kasy / kasjer</label>
+                                <input type="text" id="inp-cashier" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Kod CAC</label>
+                                <input type="text" id="inp-cac" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Hash zabezpieczający</label>
+                                <div class="flex gap-2">
+                                    <input type="text" id="inp-hash" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-slate-900 outline-none">
+                                    <button type="button" id="btn-random-hash" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition shrink-0">
+                                        Losuj hash
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PRAWA KOLUMNA: PODGLĄD PARAGONU -->
+                <div id="preview-panel" class="lg:col-span-5 hidden lg:flex flex-col items-center lg:sticky lg:top-24 print-area">
+                    <div id="receipt-capture" class="receipt-surface font-receipt-condensed px-5 py-6 text-[15px] leading-[1.28]">
+                        <!-- Nagłówek -->
+                        <div class="text-center mb-3">
+                            <div id="prev-brand" class="text-[22px] font-bold tracking-wider mb-3">NOTINO</div>
+                            <div id="prev-company" class="text-[14px] leading-snug whitespace-pre-line">Notino Spolka z ograniczona
+odpowiedzialnoscia Odzial w Polsce</div>
+                            <div id="prev-address1" class="text-[14px]">ul. Prosta 51, 00-833 Warszawa</div>
+                            <div id="prev-domain" class="text-[18px] font-bold leading-tight my-0.5">iperfumy.pl</div>
+                            <div id="prev-address2" class="text-[14px]">ul. Prosta 51, 00-833 Warszawa</div>
+                            <div id="prev-nip" class="text-[14px]">NIP 5263473509</div>
+                        </div>
+
+                        <!-- Data / nr -->
+                        <div class="flex justify-between items-center text-[14px] mt-1 mb-1">
+                            <span id="prev-datetime">2024-12-18 14:03</span>
+                            <span id="prev-number">21389</span>
+                        </div>
+
+                        <!-- Tytuł -->
+                        <div id="prev-doc-title" class="text-center text-[18px] font-bold tracking-wide my-1">
+                            PARAGON FISKALNY
+                        </div>
+
+                        <!-- Pozycje -->
+                        <div id="prev-items" class="space-y-1.5 mt-2 mb-2 text-[14.5px]"></div>
+
+                        <hr class="receipt-dashed-line">
+
+                        <!-- Blok PTU -->
+                        <div class="text-[14px] space-y-0.5">
+                            <div class="flex justify-between">
+                                <span>SPRZEDAZ OPODATKOWANA A</span>
+                                <span id="prev-tax-base">509,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span>PTU A 23,00 %</span>
+                                <span id="prev-ptu-val">116,07</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span>SUMA PTU</span>
+                                <span id="prev-ptu-sum">116,07</span>
+                            </div>
+                        </div>
+
+                        <!-- SUMA PLN -->
+                        <div class="flex justify-between items-baseline mt-1.5 mb-2 font-bold">
+                            <span class="text-[22px] tracking-wide">SUMA PLN</span>
+                            <span id="prev-total" class="text-[24px]">509,00</span>
+                        </div>
+
+                        <!-- Stopka kasa / data -->
+                        <div class="flex justify-between items-center text-[13.5px] mt-1">
+                            <span id="prev-cashier">F47539 #001 KIEROWNIK</span>
+                            <span id="prev-datetime-footer">2024-12-18 14:03</span>
+                        </div>
+
+                        <!-- Hash -->
+                        <div id="prev-hash" class="text-center text-[11px] tracking-tight mt-1.5 break-all">
+                            371GA77BCD648EAFFD2C3892BC1DD54902E9C843
+                        </div>
+
+                        <!-- Logo PZ + CAC -->
+                        <div class="flex items-center justify-center gap-2 mt-4 mb-6 text-[13px]">
+                            <svg class="w-5 h-4 text-slate-600" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 16L8 4h7c2.5 0 3.5 1.5 2.8 3.5-.7 2-2.5 3.5-5 3.5H6"/>
+                                <path d="M13 8h11l-9 8h10"/>
+                            </svg>
+                            <span id="prev-cac">CAC 150652800</span>
+                        </div>
+
+                        <!-- Płatność -->
+                        <div class="flex justify-between items-center text-[15px] pt-2">
+                            <span id="prev-payment-method">Karta</span>
+                            <span id="prev-payment-amount">509,00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- MODAL: PANEL HOSTA (ZARZĄDZANIE UŻYTKOWNIKAMI)           -->
+    <!-- ======================================================== -->
+    <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-bold">Panel Hosta (Użytkownicy)</h2>
+                    <p class="text-xs text-slate-300">Dodawaj nowe konta i zarządzaj dostępem do aplikacji</p>
+                </div>
+                <button id="close-admin-btn" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-6">
+                <!-- Formularz dodawania -->
+                <form id="add-user-form" class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Dodaj nowego użytkownika</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <input type="text" id="new-user-login" required placeholder="Login" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 outline-none">
+                        <input type="text" id="new-user-password" required placeholder="Hasło" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 outline-none">
+                        <select id="new-user-role" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-slate-900 outline-none">
+                            <option value="user">Użytkownik</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2 px-4 rounded-xl transition">
+                            Dodaj użytkownika
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Tabela użytkowników -->
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Lista kont</h3>
+                    <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <tr>
+                                    <th class="px-4 py-3 font-semibold">Login</th>
+                                    <th class="px-4 py-3 font-semibold">Hasło</th>
+                                    <th class="px-4 py-3 font-semibold">Rola</th>
+                                    <th class="px-4 py-3 font-semibold">Status</th>
+                                    <th class="px-4 py-3 font-semibold text-right">Akcje</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- LOGIKA APLIKACJI + FIREBASE                              -->
+    <!-- ======================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Zmienne środowiskowe (Firebase)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'receipt-host-app';
+        const hasFirebaseConfig = typeof __firebase_config !== 'undefined';
+
+        let db = null;
+        let auth = null;
+        let useFirebase = false;
+        let currentUser = null;
+        let usersList = [];
+
+        // Domyślne konto admina (hosta)
+        const DEFAULT_ADMIN = {
+            id: 'admin1234',
+            login: 'admin1234',
+            password: 'admin1234!',
+            role: 'admin',
+            active: true
+        };
+
+        // Domyślne dane paragonu
+        const DEFAULT_RECEIPT = {
+            brand: 'NOTINO',
+            company: 'Notino Spolka z ograniczona\nodpowiedzialnoscia Odzial w Polsce',
+            address1: 'ul. Prosta 51, 00-833 Warszawa',
+            domain: 'iperfumy.pl',
+            address2: 'ul. Prosta 51, 00-833 Warszawa',
+            nip: 'NIP 5263473509',
+            datetime: '2024-12-18 14:03',
+            number: '21389',
+            docTitle: 'PARAGON FISKALNY',
+            items: [
+                { name: 'Dior Homme Intense woda perfumowana dla mężczyzn', qty: 1, price: 509.00, tax: 'A' }
+            ],
+            vatOverride: '116,07',
+            paymentMethod: 'Karta',
+            cashier: 'F47539 #001 KIEROWNIK',
+            cac: 'CAC 150652800',
+            hash: '371GA77BCD648EAFFD2C3892BC1DD54902E9C843',
+            font: 'condensed'
+        };
+
+        let receiptState = JSON.parse(JSON.stringify(DEFAULT_RECEIPT));
+
+        // Helper: Toast
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const message = document.getElementById('toast-message');
+            const icon = document.getElementById('toast-icon');
+            message.textContent = msg;
+            icon.className = isError ? 'w-5 h-5 text-red-400' : 'w-5 h-5 text-emerald-400';
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2800);
+        }
+
+        // Formatowanie liczb (polski przecinek)
+        function fmt(num) {
+            return Number(num || 0).toFixed(2).replace('.', ',');
+        }
+
+        function parseNum(str) {
+            return parseFloat(String(str).replace(',', '.')) || 0;
+        }
+
+        // Inicjalizacja bazy danych (Firebase lub tryb lokalny w pamięci)
+        async function initStorage() {
+            const badge = document.getElementById('storage-mode-badge');
+            if (hasFirebaseConfig) {
+                try {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    useFirebase = true;
+                    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Połączono z chmurą (Firebase)';
+
+                    const usersCol = collection(db, 'artifacts', appId, 'public', 'data', 'users');
+                    onSnapshot(usersCol, (snapshot) => {
+                        const fetched = [];
+                        snapshot.forEach(d => fetched.push({ id: d.id, ...d.data() }));
+                        if (!fetched.some(u => u.login === DEFAULT_ADMIN.login)) {
+                            fetched.unshift({ ...DEFAULT_ADMIN });
+                            setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', DEFAULT_ADMIN.id), DEFAULT_ADMIN).catch(() => {});
+                        }
+                        usersList = fetched;
+                        renderUsersTable();
+                    }, () => {
+                        fallbackToMemory();
+                    });
+                } catch (e) {
+                    fallbackToMemory();
+                }
+            } else {
+                fallbackToMemory();
+            }
+        }
+
+        function fallbackToMemory() {
+            useFirebase = false;
+            const badge = document.getElementById('storage-mode-badge');
+            badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Tryb lokalny (sesja przeglądarki)';
+            if (usersList.length === 0) {
+                usersList = [{ ...DEFAULT_ADMIN }];
+            }
+            renderUsersTable();
+        }
+
+        // Logowanie
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const loginVal = document.getElementById('login-username').value.trim();
+            const passVal = document.getElementById('login-password').value;
+            const errEl = document.getElementById('login-error');
+
+            // Zawsze pozwól na domyślne konto admin1234 / admin1234!
+            let found = usersList.find(u => u.login === loginVal && u.password === passVal);
+            if (!found && loginVal === DEFAULT_ADMIN.login && passVal === DEFAULT_ADMIN.password) {
+                found = { ...DEFAULT_ADMIN };
+            }
+
+            if (!found) {
+                errEl.textContent = 'Nieprawidłowy login lub hasło.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (found.active === false) {
+                errEl.textContent = 'To konto zostało zablokowane przez administratora.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            errEl.classList.add('hidden');
+            currentUser = found;
+            enterApp();
+        });
+
+        function enterApp() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            document.getElementById('current-user-name').textContent = currentUser.login;
+            document.getElementById('current-user-role').textContent = currentUser.role === 'admin' ? 'Host / Admin' : 'Użytkownik';
+
+            const adminBtn = document.getElementById('open-admin-btn');
+            if (currentUser.role === 'admin') {
+                adminBtn.classList.remove('hidden');
+            } else {
+                adminBtn.classList.add('hidden');
+            }
+            showToast(`Zalogowano jako ${currentUser.login}`);
+        }
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            currentUser = null;
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('admin-modal').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('login-password').value = '';
+        });
+
+        // Panel Admina (Użytkownicy)
+        document.getElementById('open-admin-btn').addEventListener('click', () => {
+            renderUsersTable();
+            document.getElementById('admin-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-admin-btn').addEventListener('click', () => {
+            document.getElementById('admin-modal').classList.add('hidden');
+        });
+
+        document.getElementById('add-user-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const login = document.getElementById('new-user-login').value.trim();
+            const password = document.getElementById('new-user-password').value.trim();
+            const role = document.getElementById('new-user-role').value;
+
+            if (!login || !password) return;
+            if (usersList.some(u => u.login === login)) {
+                showToast('Użytkownik o takim loginie już istnieje.', true);
+                return;
+            }
+
+            const newUser = {
+                id: login.replace(/[^a-zA-Z0-9_-]/g, '_') + '_' + Date.now(),
+                login,
+                password,
+                role,
+                active: true
+            };
+
+            if (useFirebase && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', newUser.id), newUser);
+                } catch (err) {
+                    usersList.push(newUser);
+                }
+            } else {
+                usersList.push(newUser);
+            }
+
+            e.target.reset();
+            renderUsersTable();
+            showToast(`Dodano użytkownika ${login}`);
+        });
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('users-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            usersList.forEach(u => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                const isDefaultAdmin = u.login === DEFAULT_ADMIN.login;
+
+                tr.innerHTML = `
+                    <td class="px-4 py-3 font-medium text-slate-900">${u.login}</td>
+                    <td class="px-4 py-3 font-mono text-xs text-slate-600">${u.password}</td>
+                    <td class="px-4 py-3">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${u.role === 'admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700'}">
+                            ${u.role === 'admin' ? 'Admin' : 'Użytkownik'}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${u.active !== false ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
+                            ${u.active !== false ? 'Aktywny' : 'Zablokowany'}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        ${!isDefaultAdmin ? `
+                            <button data-toggle="${u.id}" class="text-xs font-medium px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 transition">
+                                ${u.active !== false ? 'Zablokuj' : 'Odblokuj'}
+                            </button>
+                            <button data-delete="${u.id}" class="text-xs font-medium px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition">
+                                Usuń
+                            </button>
+                        ` : '<span class="text-xs text-slate-400">Host główny</span>'}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            tbody.querySelectorAll('[data-toggle]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-toggle');
+                    const user = usersList.find(x => x.id === id);
+                    if (!user) return;
+                    const newStatus = user.active === false;
+                    if (useFirebase && db) {
+                        try {
+                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', id), { active: newStatus });
+                        } catch { user.active = newStatus; }
+                    } else {
+                        user.active = newStatus;
+                    }
+                    renderUsersTable();
+                    showToast(newStatus ? 'Konto odblokowane' : 'Konto zablokowane');
+                });
+            });
+
+            tbody.querySelectorAll('[data-delete]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-delete');
+                    if (useFirebase && db) {
+                        try {
+                            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'users', id));
+                        } catch {
+                            usersList = usersList.filter(x => x.id !== id);
+                        }
+                    } else {
+                        usersList = usersList.filter(x => x.id !== id);
+                    }
+                    renderUsersTable();
+                    showToast('Użytkownik usunięty');
+                });
+            });
+        }
+
+        // Mobilne zakładki
+        const mobileEditBtn = document.getElementById('mobile-tab-edit');
+        const mobilePrevBtn = document.getElementById('mobile-tab-preview');
+        const editorPanel = document.getElementById('editor-panel');
+        const previewPanel = document.getElementById('preview-panel');
+
+        mobileEditBtn.addEventListener('click', () => {
+            editorPanel.classList.remove('hidden');
+            previewPanel.classList.add('hidden');
+            previewPanel.classList.remove('flex');
+            mobileEditBtn.classList.add('bg-slate-900', 'text-white');
+            mobileEditBtn.classList.remove('text-slate-600');
+            mobilePrevBtn.classList.remove('bg-slate-900', 'text-white');
+            mobilePrevBtn.classList.add('text-slate-600');
+        });
+        mobilePrevBtn.addEventListener('click', () => {
+            editorPanel.classList.add('hidden');
+            previewPanel.classList.remove('hidden');
+            previewPanel.classList.add('flex');
+            mobilePrevBtn.classList.add('bg-slate-900', 'text-white');
+            mobilePrevBtn.classList.remove('text-slate-600');
+            mobileEditBtn.classList.remove('bg-slate-900', 'text-white');
+            mobileEditBtn.classList.add('text-slate-600');
+        });
+
+        // Bindowanie pól formularza paragonu
+        function populateEditor() {
+            document.getElementById('inp-brand').value = receiptState.brand;
+            document.getElementById('inp-company').value = receiptState.company;
+            document.getElementById('inp-address1').value = receiptState.address1;
+            document.getElementById('inp-domain').value = receiptState.domain;
+            document.getElementById('inp-address2').value = receiptState.address2;
+            document.getElementById('inp-nip').value = receiptState.nip;
+            document.getElementById('inp-datetime').value = receiptState.datetime;
+            document.getElementById('inp-number').value = receiptState.number;
+            document.getElementById('inp-doc-title').value = receiptState.docTitle;
+            document.getElementById('inp-vat-override').value = receiptState.vatOverride;
+            document.getElementById('inp-payment-method').value = receiptState.paymentMethod;
+            document.getElementById('inp-cashier').value = receiptState.cashier;
+            document.getElementById('inp-cac').value = receiptState.cac;
+            document.getElementById('inp-hash').value = receiptState.hash;
+            document.getElementById('font-selector').value = receiptState.font;
+            renderItemsEditor();
+            renderReceipt();
+        }
+
+        const fieldMap = [
+            ['inp-brand', 'brand'], ['inp-company', 'company'], ['inp-address1', 'address1'],
+            ['inp-domain', 'domain'], ['inp-address2', 'address2'], ['inp-nip', 'nip'],
+            ['inp-datetime', 'datetime'], ['inp-number', 'number'], ['inp-doc-title', 'docTitle'],
+            ['inp-vat-override', 'vatOverride'], ['inp-payment-method', 'paymentMethod'],
+            ['inp-cashier', 'cashier'], ['inp-cac', 'cac'], ['inp-hash', 'hash']
+        ];
+        fieldMap.forEach(([id, key]) => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                receiptState[key] = e.target.value;
+                renderReceipt();
+            });
+        });
+
+        document.getElementById('font-selector').addEventListener('change', (e) => {
+            receiptState.font = e.target.value;
+            renderReceipt();
+        });
+
+        document.getElementById('btn-random-hash').addEventListener('click', () => {
+            const chars = '0123456789ABCDEF';
+            let hash = '';
+            for (let i = 0; i < 40; i++) hash += chars[Math.floor(Math.random() * chars.length)];
+            receiptState.hash = hash;
+            document.getElementById('inp-hash').value = hash;
+            renderReceipt();
+        });
+
+        document.getElementById('btn-add-item').addEventListener('click', () => {
+            receiptState.items.push({ name: 'Nowy produkt', qty: 1, price: 99.00, tax: 'A' });
+            renderItemsEditor();
+            renderReceipt();
+        });
+
+        function renderItemsEditor() {
+            const container = document.getElementById('items-editor-list');
+            container.innerHTML = '';
+            receiptState.items.forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = 'p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2';
+                div.innerHTML = `
+                    <div class="flex gap-2">
+                        <input type="text" value="${item.name.replace(/"/g, '&quot;')}" data-item-name="${idx}" placeholder="Nazwa produktu"
+                            class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900">
+                        <button type="button" data-item-del="${idx}" class="px-2.5 py-1.5 rounded-lg text-red-600 hover:bg-red-50 text-xs font-semibold">Usuń</button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="number" step="1" min="1" value="${item.qty}" data-item-qty="${idx}" placeholder="Ilość"
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900">
+                        <input type="number" step="0.01" min="0" value="${item.price}" data-item-price="${idx}" placeholder="Cena"
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900">
+                        <input type="text" maxlength="1" value="${item.tax}" data-item-tax="${idx}" placeholder="Stawka (A)"
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-slate-900 uppercase">
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            container.querySelectorAll('[data-item-name]').forEach(el => {
+                el.addEventListener('input', e => { receiptState.items[el.dataset.itemName].name = e.target.value; renderReceipt(); });
+            });
+            container.querySelectorAll('[data-item-qty]').forEach(el => {
+                el.addEventListener('input', e => { receiptState.items[el.dataset.itemQty].qty = parseFloat(e.target.value) || 0; renderReceipt(); });
+            });
+            container.querySelectorAll('[data-item-price]').forEach(el => {
+                el.addEventListener('input', e => { receiptState.items[el.dataset.itemPrice].price = parseFloat(e.target.value) || 0; renderReceipt(); });
+            });
+            container.querySelectorAll('[data-item-tax]').forEach(el => {
+                el.addEventListener('input', e => { receiptState.items[el.dataset.itemTax].tax = e.target.value.toUpperCase(); renderReceipt(); });
+            });
+            container.querySelectorAll('[data-item-del]').forEach(el => {
+                el.addEventListener('click', () => {
+                    receiptState.items.splice(Number(el.dataset.itemDel), 1);
+                    renderItemsEditor();
+                    renderReceipt();
+                });
+            });
+        }
+
+        function renderReceipt() {
+            const capture = document.getElementById('receipt-capture');
+            capture.classList.remove('font-receipt-condensed', 'font-receipt-mono', 'font-receipt-arial');
+            capture.classList.add(
+                receiptState.font === 'mono' ? 'font-receipt-mono' :
+                receiptState.font === 'arial' ? 'font-receipt-arial' : 'font-receipt-condensed'
+            );
+
+            document.getElementById('prev-brand').textContent = receiptState.brand;
+            document.getElementById('prev-company').textContent = receiptState.company;
+            document.getElementById('prev-address1').textContent = receiptState.address1;
+            document.getElementById('prev-domain').textContent = receiptState.domain;
+            document.getElementById('prev-address2').textContent = receiptState.address2;
+            document.getElementById('prev-nip').textContent = receiptState.nip;
+            document.getElementById('prev-datetime').textContent = receiptState.datetime;
+            document.getElementById('prev-datetime-footer').textContent = receiptState.datetime;
+            document.getElementById('prev-number').textContent = receiptState.number;
+            document.getElementById('prev-doc-title').textContent = receiptState.docTitle;
+            document.getElementById('prev-cashier').textContent = receiptState.cashier;
+            document.getElementById('prev-cac').textContent = receiptState.cac;
+            document.getElementById('prev-hash').textContent = receiptState.hash;
+            document.getElementById('prev-payment-method').textContent = receiptState.paymentMethod;
+
+            const itemsContainer = document.getElementById('prev-items');
+            itemsContainer.innerHTML = '';
+            let total = 0;
+
+            receiptState.items.forEach(item => {
+                const lineTotal = (item.qty || 0) * (item.price || 0);
+                total += lineTotal;
+                const row = document.createElement('div');
+                row.innerHTML = `
+                    <div class="leading-tight">${item.name}</div>
+                    <div class="text-right">${item.qty} x${fmt(item.price)} ${fmt(lineTotal)}${item.tax || 'A'}</div>
+                `;
+                itemsContainer.appendChild(row);
+            });
+
+            const autoVat = (total * 23) / 123;
+            const vatText = receiptState.vatOverride.trim() !== '' ? fmt(parseNum(receiptState.vatOverride)) : fmt(autoVat);
+
+            document.getElementById('prev-tax-base').textContent = fmt(total);
+            document.getElementById('prev-ptu-val').textContent = vatText;
+            document.getElementById('prev-ptu-sum').textContent = vatText;
+            document.getElementById('prev-total').textContent = fmt(total);
+            document.getElementById('prev-payment-amount').textContent = fmt(total);
+        }
+
+        // Eksport PNG
+        document.getElementById('btn-download-png').addEventListener('click', async () => {
+            const target = document.getElementById('receipt-capture');
+            const wasHidden = previewPanel.classList.contains('hidden');
+            if (wasHidden) {
+                previewPanel.classList.remove('hidden');
+                previewPanel.classList.add('flex');
+            }
+            try {
+                const canvas = await html2canvas(target, { scale: 2, backgroundColor: '#ffffff' });
+                const link = document.createElement('a');
+                link.download = `paragon-${receiptState.number || 'termiczny'}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToast('Zapisano paragon jako PNG');
+            } catch (e) {
+                showToast('Nie udało się wygenerować obrazu PNG.', true);
+            } finally {
+                if (wasHidden) {
+                    previewPanel.classList.add('hidden');
+                    previewPanel.classList.remove('flex');
+                }
+            }
+        });
+
+        // Drukuj / PDF
+        document.getElementById('btn-print-pdf').addEventListener('click', () => {
+            window.print();
+        });
+
+        // Przywróć domyślne
+        document.getElementById('btn-reset-defaults').addEventListener('click', () => {
+            receiptState = JSON.parse(JSON.stringify(DEFAULT_RECEIPT));
+            populateEditor();
+            showToast('Przywrócono domyślny szablon');
+        });
+
+        // Start
+        populateEditor();
+        initStorage();
+    </script>
+</body>
+</html>
